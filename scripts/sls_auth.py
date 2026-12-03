@@ -1,11 +1,7 @@
 # -*- coding: utf-8 -*-
-"""阿里云 AK/SK 解析（脚本内不存放任何密钥，便于公开发布）。
+"""SLS 目标配置解析（project / logstore / endpoint）。
 
-解析优先级：
-  1. 环境变量 ALIBABA_CLOUD_ACCESS_KEY_ID / ALIBABA_CLOUD_ACCESS_KEY_SECRET
-  2. ~/.workbuddy/mcp.json 中 mcpServers."alibabacloud-sls".env.*
-  3. ~/.aliyun/config.json（aliyun CLI profile）
-全部缺失则抛出可读的错误提示，告诉用户如何配置。
+认证已迁移至 aliyun CLI 的 OAuth 登录（见 sls_cli.py），本模块不再管理任何 AK/SK。
 """
 import os
 import json
@@ -16,7 +12,7 @@ import pathlib
 def _install_clean_errors():
     """让配置类错误（RuntimeError）以友好文本输出，而不是整段 traceback。
 
-    仅拦截 RuntimeError（本模块只用于 AK/SK 与查询目标两类配置报错），
+    仅拦截 RuntimeError（本模块只用于查询目标这类配置报错），
     其他异常仍走默认 traceback，不影响调试。
     """
     def _hook(etype, value, tb):
@@ -38,38 +34,16 @@ def _load_json(path):
 
 
 def load_credentials():
-    """返回 (access_key_id, access_key_secret)。"""
-    ak = (os.environ.get("ALIBABA_CLOUD_ACCESS_KEY_ID") or "").strip()
-    sk = (os.environ.get("ALIBABA_CLOUD_ACCESS_KEY_SECRET") or "").strip()
-    if ak and sk:
-        return ak, sk
+    """已废弃：AK/SK 直连被运维关闭，认证统一改走 aliyun CLI（见 sls_cli.py）。
 
-    # 回退 2：WorkBuddy 的 MCP 配置（本机已带 alibabacloud-sls 凭据）
-    mcp = _load_json(pathlib.Path.home() / ".workbuddy" / "mcp.json")
-    if mcp:
-        env = (mcp.get("mcpServers", {})
-                  .get("alibabacloud-sls", {})
-                  .get("env", {}))
-        ak = ak or (env.get("ALIBABA_CLOUD_ACCESS_KEY_ID") or "").strip()
-        sk = sk or (env.get("ALIBABA_CLOUD_ACCESS_KEY_SECRET") or "").strip()
-        if ak and sk:
-            return ak, sk
-
-    # 回退 3：aliyun CLI 配置
-    cfg = _load_json(pathlib.Path.home() / ".aliyun" / "config.json")
-    if cfg:
-        profs = cfg.get("profiles")
-        prof = profs[0] if isinstance(profs, list) and profs else cfg
-        ak = ak or (prof.get("access_key_id") or "").strip()
-        sk = sk or (prof.get("access_key_secret") or "").strip()
-        if ak and sk:
-            return ak, sk
-
+    保留此 stub 以便旧引用得到明确报错，而不是 AttributeError。
+    """
     raise RuntimeError(
-        "未找到阿里云 AK/SK。请任选其一配置：\n"
-        "  1) 设置环境变量 ALIBABA_CLOUD_ACCESS_KEY_ID / ALIBABA_CLOUD_ACCESS_KEY_SECRET\n"
-        "  2) 在 ~/.workbuddy/mcp.json 的 mcpServers.alibabacloud-sls.env 中填入\n"
-        "  3) 安装 aliyun CLI 并配置 ~/.aliyun/config.json"
+        "AK/SK 直连方式已废弃（运维已关闭 AK 登录权限）。\n"
+        "本技能已统一改用 aliyun CLI 的 OAuth 登录：\n"
+        "  1) 安装 aliyun CLI 并执行 `aliyun login`（浏览器登录，token 自动刷新）\n"
+        "  2) 脚本会自动调用 CLI，无需再配置任何 AK/SK\n"
+        "详见 SKILL.md 第 1 节。"
     )
 
 

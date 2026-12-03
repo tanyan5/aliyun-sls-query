@@ -152,7 +152,8 @@ def main():
     removed.sort()
 
     INIT_N = len([r for r in full_rows if r["status"] != "added"])
-    FINAL_N = len(full_rows)
+    FINAL_N = len(full_rows)  # CSV 总行数（含已删除行），仅用于「逐行数据」说明
+    FINAL_ITEMS = len([r for r in full_rows if r["status"] != "removed"])  # 真正的终态物料项数
     N_OPS = len(steps)
     N_PC = sum(1 for s in steps.values() if s["src"] == "PC")
     N_APP = sum(1 for s in steps.values() if s["src"] == "APP")
@@ -247,7 +248,7 @@ td.r,th.r{text-align:right;font-family:ui-monospace,Menlo,monospace}
     for n, l in [(N_OPS, "成功保存次数"),
                  ("%d + %d" % (N_PC, N_APP), "PC + APP 端"),
                  ("、".join(OPS), "操作人(工号)"),
-                 ("%d→%d" % (INIT_N, FINAL_N), "物料项 初始→最终"),
+                 ("%d→%d" % (INIT_N, FINAL_ITEMS), "物料项 初始→最终"),
                  (len(added), "新增物料"),
                  (len(net), "订货量净变更项")]:
         L.append("<div class='card'><div class='n'>%s</div><div class='l'>%s</div></div>" % (esc(n), esc(l)))
@@ -353,11 +354,14 @@ td.r,th.r{text-align:right;font-family:ui-monospace,Menlo,monospace}
 
     L.append("</div></body></html>")
 
+    html_text = "\n".join(L).replace(
+        "<title>报货单 %s 改动流水汇报</title>",
+        "<title>报货单 %s 改动流水汇报</title>" % esc(ORDER))
     with open(args.out, "w", encoding="utf-8") as f:
-        f.write("\n".join(L))
+        f.write(html_text)
     print("已生成 %s" % args.out)
     print("操作步=%d, PC=%d, APP=%d, 初始=%d→最终=%d, 新增=%d, 删除=%d, 净变更=%d, 增量=%d, 减量=%d" % (
-        N_OPS, N_PC, N_APP, INIT_N, FINAL_N, len(added), len(removed), len(net), len(ups), len(downs)))
+        N_OPS, N_PC, N_APP, INIT_N, FINAL_ITEMS, len(added), len(removed), len(net), len(ups), len(downs)))
 
 
 

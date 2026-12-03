@@ -1,72 +1,14 @@
 # -*- coding: utf-8 -*-
-"""阿里云 SLS 查询指定 logstore 近 15 分钟日志"""
-import sys, json, time, hmac, hashlib, base64, urllib.parse, urllib.request, urllib.error
-from email.utils import formatdate
+"""阿里云 SLS 查询指定 logstore 近 15 分钟日志（aliyun CLI 方式，不走 AK/SK 签名）"""
+import sys, json, time
 
 sys.stdout.reconfigure(encoding='utf-8')
 
 import os, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from sls_auth import load_credentials, load_defaults, require_target
-_defaults = load_defaults()
-AK, SK = load_credentials()
-
-PROJECT  = os.environ.get("SLS_PROJECT", _defaults.get("project", "k8s-log-<project-id>"))
-ENDPOINT = os.environ.get("SLS_ENDPOINT", _defaults.get("endpoint", "cn-hangzhou.log.aliyuncs.com"))
-LOGSTORE = os.environ.get("SLS_LOGSTORE", _defaults.get("logstore", "<module>-backend"))
+from sls_cli import get_logs, PROJECT, ENDPOINT, LOGSTORE
+from sls_auth import require_target
 require_target(PROJECT, LOGSTORE, ENDPOINT)
-
-
-def sign(method, uri_path, query, headers):
-    md5 = headers.get("Content-MD5", "")
-    ctype = headers.get("Content-Type", "")
-    sls = sorted("%s:%s\n" % (k.lower(), v.strip())
-                 for k, v in headers.items()
-                 if k.lower().startswith(("x-log-", "x-acs-")))
-    sign_str = "%s\n%s\n%s\n%s\n%s%s" % (
-        method.upper(), md5, ctype, headers["Date"], "".join(sls), uri_path)
-    if query:
-        sign_str += "?" + "&".join(query)
-    return "LOG %s:%s" % (AK, base64.b64encode(
-        hmac.new(SK.encode(), sign_str.encode(), hashlib.sha1).digest()).decode())
-
-
-def get_logs(query="", frm=None, to=None, line=10, offset=0, reverse=True, power_sql=False):
-    now = int(time.time())
-    frm = frm if frm is not None else now - 900
-    to = to if to is not None else now
-    uri = "/logstores/%s" % LOGSTORE
-    q = [("type", "log"), ("from", str(frm)), ("to", str(to)), ("line", str(line)),
-         ("offset", str(offset)), ("reverse", "true" if reverse else "false")]
-    if power_sql:
-        q.append(("powerSql", "true"))
-    if query:
-        q.append(("query", query))
-    q.sort(key=lambda x: x[0])
-    # 签名串使用原始值
-    sign_q = ["%s=%s" % (k, v) for k, v in q]
-    # URL 只编码 value，保留 key=value 结构
-    host = "%s.%s" % (PROJECT, ENDPOINT)
-    headers = {
-        "Date": formatdate(usegmt=True),
-        "Content-Type": "application/json",
-        "x-log-apiversion": "0.6.0",
-        "x-log-signaturemethod": "hmac-sha1",
-        "x-log-bodyrawsize": "0",
-        "Host": host,
-    }
-    headers["Authorization"] = sign("GET", uri, sign_q, headers)
-    url = "http://%s%s?%s" % (
-        host, uri,
-        urllib.parse.urlencode(q, quote_via=urllib.parse.quote))
-    req = urllib.request.Request(url, method="GET", headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return r.status, r.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as e:
-        return e.code, e.read().decode("utf-8", "replace")
-    except Exception as e:
-        return -1, str(e)
 
 
 SQLS = {

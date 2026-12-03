@@ -1,22 +1,28 @@
 # aliyun-sls-query
 
-WorkBuddy / Agent 技能：直接查询阿里云 SLS 日志服务（无需安装 SDK，纯 Python + 签名），覆盖任意 `<module>-backend` 等项目（如 inc-backend / acc-backend / interface-backend）的日志检索、traceId 串联、ERROR 统计，以及对 save 类接口做「状态叠加」参数比对；project / logstore 通过环境变量切换，可查 AK 权限内的任意目标。
+WorkBuddy / Agent 技能：直接查询阿里云 SLS 日志服务（通过 **aliyun CLI** 调用，无需 AK/SK、无需安装 SDK），覆盖项目日志的检索、traceId 串联、ERROR 统计，以及对 save 类接口做「状态叠加」参数比对；project / logstore 通过环境变量切换，可查登录账号权限内的任意目标。
+
+> **认证方式变更**：原 AK/SK 直连签名已被运维关闭，本技能统一改走 aliyun CLI 的 OAuth 登录（token 自动刷新，脚本不接触任何密钥）。
 
 ## 首次使用（需要配两样东西）
 
 克隆后默认值都是**占位符**，必须先配好下面两项才能查日志（脚本内不含任何密钥或具体 project 名）。
 
-### ① AK/SK（身份）
-
-任选其一，优先级从高到低：
+### ① aliyun CLI（身份）
 
 ```bash
-# 推荐：环境变量
-export ALIBABA_CLOUD_ACCESS_KEY_ID=<你的 AccessKeyId>
-export ALIBABA_CLOUD_ACCESS_KEY_SECRET=<你的 AccessKeySecret>
+# 1. 安装 aliyun CLI（https://help.aliyun.com/zh/cli/）
+# 2. 浏览器 OAuth 登录（token 由 CLI 自动刷新，无需 AK）
+aliyun login
+# 3. 验证
+aliyun sls ListProject --region cn-hangzhou
 ```
-- 或写进 `~/.workbuddy/mcp.json` 的 `mcpServers.alibabacloud-sls.env.*`
-- 或使用 `aliyun` CLI 的 `~/.aliyun/config.json`
+
+CLI 不在 PATH 时，用环境变量指定路径：
+
+```bash
+export SLS_ALIYUN_CLI="D:\AliyunCLI\aliyun.exe"   # 示例
+```
 
 ### ② 查询目标（project / logstore）
 
@@ -70,7 +76,7 @@ python sls_savecompare_html.py --order <订单号> --store <门店storeCode> \
 
 ## 可访问的 SLS 项目（示例，非穷举）
 
-本 AK 可访问其权限范围内的**任意** project / logstore，靠环境变量 `SLS_PROJECT` / `SLS_LOGSTORE` / `SLS_ENDPOINT` 切换；默认值来自本机 `scripts/sls_defaults.local.json`（gitignore，不随仓库发布）。项目命名通常为 `k8s-log-<hash>`，模块类 logstore 形如 `<module>-backend`（如 `inc-backend` / `acc-backend` / `interface-backend` 等）。
+本 CLI 登录账号可访问其权限范围内的**任意** project / logstore，靠环境变量 `SLS_PROJECT` / `SLS_LOGSTORE` / `SLS_ENDPOINT` 切换；默认值来自本机 `scripts/sls_defaults.local.json`（gitignore，不随仓库发布）。项目命名通常为 `k8s-log-<hash>`，模块类 logstore 形如 `<module>-backend`；注意实际名称可能有业务前缀（如 boh 环境为 `boh-inc-backend` / `boh-acc-backend`），不确定时先跑 `sls_probe.py` 或 `sls_cli.py` 列出全部 logstore。
 
 | 说明 | PROJECT | LOGSTORE |
 |---|---|---|

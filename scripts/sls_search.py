@@ -5,64 +5,22 @@
   python sls_search.py <module>-backend delOrder 24
   python sls_search.py <module>-backend "routineOrder/delOrder" 24 50
 """
-import sys, json, time, hmac, hashlib, base64, urllib.parse, urllib.request, urllib.error, re
-from email.utils import formatdate
+import sys, json, time, re
 
 sys.stdout.reconfigure(encoding='utf-8')
 
 import os, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from sls_auth import load_credentials, load_defaults, require_target
+from sls_cli import get_logs as _cli_get_logs, PROJECT, ENDPOINT
+from sls_auth import load_defaults, require_target
 _defaults = load_defaults()
-AK, SK = load_credentials()
-
-PROJECT  = os.environ.get("SLS_PROJECT", _defaults.get("project", "k8s-log-<project-id>"))
-ENDPOINT = os.environ.get("SLS_ENDPOINT", _defaults.get("endpoint", "cn-hangzhou.log.aliyuncs.com"))
 require_target(project=PROJECT, endpoint=ENDPOINT)
 
 
-def sign(method, uri_path, query, headers):
-    md5 = headers.get("Content-MD5", "")
-    ctype = headers.get("Content-Type", "")
-    sls = sorted("%s:%s\n" % (k.lower(), v.strip())
-                 for k, v in headers.items()
-                 if k.lower().startswith(("x-log-", "x-acs-")))
-    sign_str = "%s\n%s\n%s\n%s\n%s%s" % (
-        method.upper(), md5, ctype, headers["Date"], "".join(sls), uri_path)
-    if query:
-        sign_str += "?" + "&".join(query)
-    return "LOG %s:%s" % (AK, base64.b64encode(
-        hmac.new(SK.encode(), sign_str.encode(), hashlib.sha1).digest()).decode())
-
-
 def get_logs(logstore, query="", frm=None, to=None, line=100, offset=0, reverse=True):
-    uri = "/logstores/%s" % logstore
-    q = [("type", "log"), ("from", str(frm)), ("to", str(to)), ("line", str(line)),
-         ("offset", str(offset)), ("reverse", "true" if reverse else "false")]
-    if query:
-        q.append(("query", query))
-    q.sort(key=lambda x: x[0])
-    sign_q = ["%s=%s" % (k, v) for k, v in q]
-    host = "%s.%s" % (PROJECT, ENDPOINT)
-    headers = {
-        "Date": formatdate(usegmt=True),
-        "Content-Type": "application/json",
-        "x-log-apiversion": "0.6.0",
-        "x-log-signaturemethod": "hmac-sha1",
-        "x-log-bodyrawsize": "0",
-        "Host": host,
-    }
-    headers["Authorization"] = sign("GET", uri, sign_q, headers)
-    url = "http://%s%s?%s" % (
-        host, uri, urllib.parse.urlencode(q, quote_via=urllib.parse.quote))
-    req = urllib.request.Request(url, method="GET", headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=90) as r:
-            return r.status, r.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as e:
-        return e.code, e.read().decode("utf-8", "replace")
-    except Exception as e:
-        return -1, str(e)
+    return _cli_get_logs(query, frm=frm, to=to, line=line, offset=offset,
+                         reverse=reverse, project=PROJECT, logstore=logstore,
+                         endpoint=ENDPOINT)
 
 
 def fetch_all(logstore, query, frm, to, max_lines=3000):
